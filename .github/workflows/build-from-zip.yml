@@ -39,7 +39,7 @@ jobs:
           java = root / 'src/main/java/com/fizz/giftbridge/BridgeServer.java'
           source = java.read_text()
           source = source.replace('minecraft.addScheduledTask(', 'minecraft.enqueue(')
-          source = source.replace('server.addScheduledTask(', 'server.enqueue(')
+          source = source.replace('server.addScheduledTask(', 'server.execute(')
           java.write_text(source)
 
           script = root / 'termux/gift_bridge.py'
