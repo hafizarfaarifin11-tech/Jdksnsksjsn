@@ -1,0 +1,23 @@
+name: Extract GiftBridge ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'GiftBridge_Minecraft_1.15.2.zip'
+      - '.github/workflows/build-from-zip.yml'
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract ZIP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+          unzip -q GiftBridge_Minecraft_1.15.2.zip -d extracted
+
+      - name: Show extracted files
+        run: find extracted -maxdepth 3 -type f
