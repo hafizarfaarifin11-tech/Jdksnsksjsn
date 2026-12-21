@@ -1,4 +1,4 @@
-name: Extract GiftBridge ZIP
+name: Build GiftBridge 1.15.2
 
 on:
   workflow_dispatch:
@@ -7,17 +7,75 @@ on:
       - 'GiftBridge_Minecraft_1.15.2.zip'
       - '.github/workflows/build-from-zip.yml'
 
+permissions:
+  contents: read
+
 jobs:
-  extract:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Extract ZIP
+      - name: Set up Java 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Extract project ZIP
         run: |
-          sudo apt-get update
-          sudo apt-get install -y unzip
-          unzip -q GiftBridge_Minecraft_1.15.2.zip -d extracted
+          unzip -oq GiftBridge_Minecraft_1.15.2.zip -d extracted
+          test -f extracted/GiftBridge/build.gradle
+          test -f extracted/GiftBridge/src/main/java/com/fizz/giftbridge/BridgeServer.java
+          test -f extracted/GiftBridge/termux/gift_bridge.py
 
-      - name: Show extracted files
-        run: find extracted -maxdepth 3 -type f
+      - name: Apply Minecraft 1.15.2 compatibility fixes
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path('extracted/GiftBridge')
+          java = root / 'src/main/java/com/fizz/giftbridge/BridgeServer.java'
+          source = java.read_text()
+          source = source.replace('minecraft.addScheduledTask(', 'minecraft.enqueue(')
+          source = source.replace('server.addScheduledTask(', 'server.enqueue(')
+          java.write_text(source)
+
+          script = root / 'termux/gift_bridge.py'
+          py = script.read_text()
+          py = py.replace('import re\n', 'import os\nimport re\n', 1)
+          py = py.replace(
+              'client = TikTokLiveClient(unique_id="@USERNAME_LU")',
+              'username = os.environ.get("TIKTOK_USERNAME") or input("Username TikTok LIVE (contoh @username): ").strip()\nclient = TikTokLiveClient(unique_id=username)'
+          )
+          py = py.replace(
+              'MC_HOST = find_hotspot_gateway()',
+              'MC_HOST = os.environ.get("MC_HOST") or find_hotspot_gateway()'
+          )
+          if '@USERNAME_LU' in py:
+              raise SystemExit('Username placeholder patch failed')
+          script.write_text(py)
+          PY
+
+      - name: Download Gradle 4.10.3
+        run: |
+          curl -fsSL https://services.gradle.org/distributions/gradle-4.10.3-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Build Minecraft mod
+        working-directory: extracted/GiftBridge
+        run: "$RUNNER_TEMP/gradle-4.10.3/bin/gradle --no-daemon clean build"
+
+      - name: Verify JAR exists
+        run: test -s extracted/GiftBridge/build/libs/giftbridge-1.0.0.jar
+
+      - name: Upload ready files
+        uses: actions/upload-artifact@v4
+        with:
+          name: GiftBridge-1.15.2-ready
+          path: |
+            extracted/GiftBridge/build/libs/giftbridge-1.0.0.jar
+            extracted/GiftBridge/termux/gift_bridge.py
+          if-no-files-found: error
+          
